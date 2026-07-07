@@ -70,10 +70,35 @@ mock runs the app fully offline).
 4. **Compliance panel** validates height, egress, floor-load vs. venue rules.
 5. **BOM table** with total + within/over-budget flag.
 6. **Shareable link** returns a read-only rendered snapshot.
+7. **CAD delivery** (below) — fabrication-ready DXF, glTF, manufacturing pack, DXF import.
+
+## CAD Workflow (designer-grade, spec `002-cad-workflow`)
+
+BoothForge speaks CAD natively so a designer can hand real delivery files to a
+fabricator (AutoCAD / 中望 / 浩辰 / QCAD) instead of an SVG.
+
+- **`exportDxf`** — DXF R12 (ASCII), **millimetre units** (`INSUNITS=4`), with 5 named
+  layers: `WALLS`, `FURNITURE`, `DIMENSIONS`, `ANNOTATIONS`, `SHELL`. Each zone is a
+  closed LWPOLYLINE; overall + per-zone dimensions and a title block are included.
+- **`importDxf`** — parse an uploaded DXF (e.g. a venue shell) into normalised geometry
+  (metres) for round-trip editing. Hand-rolled, bounded parser (no `eval`, entity cap).
+- **`exportGltf`** — serialise the 3D scene to **glTF 2.0** for client preview / AR / CNC.
+- **Manufacturing Pack** — bundles DXF + BOM + dimensioned notes in one download.
+
+Agent tools added: `export_dxf`, `import_dxf`, `export_gltf`. REST: `/api/dxf`,
+`/api/import`, `/api/glb`, `/api/pack`.
+
+```bash
+# From the UI: click "Download DXF" / "Manufacturing Pack" / "Import DXF".
+# Or via API:
+curl -X POST localhost:8787/api/dxf  -H 'content-type: application/json' -d '{"text":"3x3m booth, $6000, modern"}' -o booth.dxf
+curl -X POST localhost:8787/api/pack -H 'content-type: application/json' -d '{"text":"3x3m booth, $6000, modern"}'
+```
 
 ## Security
 - LLM key is env-only (`BOOTHFORGE_LLM_KEY`); never committed.
 - All agent tool inputs are JSON-schema (zod) validated; no `eval`/shell.
+- DXF import is a bounded hand-written parser with an entity cap; rejects malformed input.
 - Uploads validated by MIME/size before processing.
 
 ## License

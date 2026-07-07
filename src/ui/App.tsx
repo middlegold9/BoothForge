@@ -4,6 +4,7 @@ import { ConceptGallery } from "./ConceptGallery.js";
 import { Preview3D } from "./Preview3D.js";
 import { CompliancePanel } from "./CompliancePanel.js";
 import { BomTable } from "./BomTable.js";
+import { CadPanel } from "./CadPanel.js";
 import type { OrchestrateResult } from "../agent/orchestrator.js";
 
 export function App() {
@@ -80,6 +81,7 @@ export function App() {
             </div>
             <CompliancePanel violations={result.compliance} />
             <BomTable bom={result.bom} budget={result.brief.budgetUsd} />
+            <CadPanel result={result} />
             <button style={{ ...styles.btn, ...styles.primary }} onClick={onShare}>
               🔗 Generate shareable link
             </button>

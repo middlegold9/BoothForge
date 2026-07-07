@@ -86,3 +86,42 @@ export const DEFAULT_VENUE_RULES: VenueRules = {
   maxFloorLoadKgPerSqm: 500,
   allowedMaterials: [],
 };
+
+// ───────────────────────────── CAD ─────────────────────────────
+
+/** Options controlling DXF export. */
+export const CadOptionsSchema = z.object({
+  units: z.enum(["mm", "m"]).default("mm"),
+  includeDimensions: z.boolean().default(true),
+  includeAnnotations: z.boolean().default(true),
+  titleBlock: z.boolean().default(true),
+});
+export type CadOptions = z.infer<typeof CadOptionsSchema>;
+
+/** A polyline extracted from an imported DXF, in metres. */
+export const ImportedPolylineSchema = z.object({
+  layer: z.string(),
+  points: z.array(z.object({ x: z.number(), y: z.number() })),
+});
+export type ImportedPolyline = z.infer<typeof ImportedPolylineSchema>;
+
+/** Normalised result of importing a DXF file. */
+export const ImportedCadSchema = z.object({
+  polylines: z.array(ImportedPolylineSchema),
+  bbox: z.object({ w: z.number().positive(), d: z.number().positive() }),
+  entityCount: z.number().int().nonnegative(),
+});
+export type ImportedCad = z.infer<typeof ImportedCadSchema>;
+
+/** glTF 2.0 serialisable scene (subset we emit). */
+export const GltfSchema = z.object({
+  asset: z.object({ version: z.string(), generator: z.string() }),
+  scenes: z.array(z.object({ nodes: z.array(z.number()) })),
+  nodes: z.array(z.object({ name: z.string().optional(), mesh: z.number().optional(), translation: z.array(z.number()).optional() })),
+  meshes: z.array(z.object({ primitives: z.array(z.object({ attributes: z.object({ POSITION: z.number() }), indices: z.number() })) })),
+  buffers: z.array(z.object({ byteLength: z.number(), uri: z.string().optional() })),
+  bufferViews: z.array(z.object({ buffer: z.number(), byteOffset: z.number(), byteLength: z.number(), target: z.number().optional() })),
+  accessors: z.array(z.object({ bufferView: z.number(), componentType: z.number(), count: z.number(), type: z.string() })),
+});
+export type Gltf = z.infer<typeof GltfSchema>;
+

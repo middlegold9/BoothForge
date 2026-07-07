@@ -4,7 +4,8 @@ import path from "path";
 import fs from "fs";
 import { orchestrate } from "../agent/orchestrator.js";
 import { listTools } from "../agent/tools.js";
-import type { ProductRef } from "../core/types.js";
+import { exportDxf, importDxf, exportGltf, buildManufacturingNotes } from "../core/cad.js";
+import { DEFAULT_VENUE_RULES, type ProductRef } from "../core/types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHARE_FILE = path.join(__dirname, "..", "..", "boothforge-share-data.json");
@@ -62,6 +63,70 @@ app.get("/api/share/:id", (req, res) => {
   const rec = shares[req.params.id];
   if (!rec) return res.status(404).json({ error: "not found" });
   res.json(rec.payload);
+});
+
+// ─────────────── CAD endpoints (designer-grade delivery) ───────────────
+
+// POST /api/dxf  { text, refs?, conceptId?, options? } -> DXF text (download)
+app.post("/api/dxf", async (req, res) => {
+  try {
+    const { text, refs, conceptId, options } = req.body as {
+      text: string;
+      refs?: ProductRef[];
+      conceptId?: string;
+      options?: Record<string, unknown>;
+    };
+    if (!text) return res.status(400).json({ error: "text is required" });
+    const r = await orchestrate({ text, refs, conceptId });
+    const dxf = exportDxf(r.selected, r.brief, options);
+    res.setHeader("Content-Type", "application/dxf");
+    res.setHeader("Content-Disposition", 'attachment; filename="boothforge.dxf"');
+    res.send(dxf);
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/import  { dxf } -> ImportedCad json
+app.post("/api/import", async (req, res) => {
+  try {
+    const { dxf } = req.body as { dxf: string };
+    if (!dxf) return res.status(400).json({ error: "dxf is required" });
+    if (dxf.length > 5_000_000) return res.status(413).json({ error: "DXF too large" });
+    res.json(importDxf(dxf));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/glb  { text, refs?, conceptId? } -> glTF json
+app.post("/api/glb", async (req, res) => {
+  try {
+    const { text, refs, conceptId } = req.body as { text: string; refs?: ProductRef[]; conceptId?: string };
+    if (!text) return res.status(400).json({ error: "text is required" });
+    const r = await orchestrate({ text, refs, conceptId });
+    res.json(exportGltf(r.sceneSpec));
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/pack  { text, refs? } -> { dxf, glb, bom, notes }
+app.post("/api/pack", async (req, res) => {
+  try {
+    const { text, refs } = req.body as { text: string; refs?: ProductRef[] };
+    if (!text) return res.status(400).json({ error: "text is required" });
+    const r = await orchestrate({ text, refs });
+    const notes = buildManufacturingNotes(r.selected, r.brief, r.bom, DEFAULT_VENUE_RULES);
+    res.json({
+      dxf: exportDxf(r.selected, r.brief),
+      glb: exportGltf(r.sceneSpec),
+      bom: r.bom,
+      notes,
+    });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
 });
 
 const PORT = Number(process.env.PORT ?? 8787);

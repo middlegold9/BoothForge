@@ -2,11 +2,13 @@ import { z } from "zod";
 import { generateConcepts } from "../core/generate.js";
 import { validateDesign } from "../core/validate.js";
 import { estimateBOM } from "../core/bom.js";
-import { DEFAULT_VENUE_RULES, DesignBriefSchema, DesignConceptSchema, VenueRulesSchema } from "../core/types.js";
+import { exportDxf, importDxf, exportGltf } from "../core/cad.js";
+import type { SceneSpec } from "../core/geometry.js";
+import { DEFAULT_VENUE_RULES, DesignBriefSchema, DesignConceptSchema, VenueRulesSchema, CadOptionsSchema } from "../core/types.js";
 import type { DesignBrief, DesignConcept, Violation, Bom, VenueRules } from "../core/types.js";
 
-type BriefInput = z.output<typeof DesignBriefSchema>;
-type ConceptInput = z.output<typeof DesignConceptSchema>;
+type BriefInput = z.input<typeof DesignBriefSchema>;
+type ConceptInput = z.input<typeof DesignConceptSchema>;
 
 /**
  * Bounded agent tool registry. Each tool: pure core fn + zod input schema.
@@ -16,7 +18,7 @@ type ConceptInput = z.output<typeof DesignConceptSchema>;
 export interface AgentTool<TIn, TOut> {
   name: string;
   description: string;
-  inputSchema: z.ZodType<TIn>;
+  inputSchema: z.ZodType<TIn, any, any>;
   run(input: TIn): Promise<TOut> | TOut;
 }
 
@@ -24,7 +26,7 @@ const generateConceptsTool: AgentTool<BriefInput, DesignConcept[]> = {
   name: "generate_concepts",
   description: "Generate 2-3 booth/storefront design concepts from a structured brief.",
   inputSchema: DesignBriefSchema,
-  run: (b) => generateConcepts(b),
+  run: (b) => generateConcepts(b as DesignBrief),
 };
 
 const validateDesignTool: AgentTool<{ concept: ConceptInput; rules?: Partial<VenueRules> }, Violation[]> = {
@@ -41,7 +43,7 @@ const estimateBomTool: AgentTool<{ concept: ConceptInput; brief: BriefInput }, B
   name: "estimate_bom",
   description: "Estimate a bill of materials and budget for a concept.",
   inputSchema: z.object({ concept: DesignConceptSchema, brief: DesignBriefSchema }),
-  run: ({ concept, brief }) => estimateBOM(concept, brief),
+  run: ({ concept, brief }) => estimateBOM(concept as DesignConcept, brief as DesignBrief),
 };
 
 const reviseDesignTool: AgentTool<{ concept: DesignConcept; instruction: string }, DesignConcept> = {
@@ -51,11 +53,35 @@ const reviseDesignTool: AgentTool<{ concept: DesignConcept; instruction: string 
   run: ({ concept, instruction }) => reviseDesign(concept, instruction),
 };
 
+const exportDxfTool: AgentTool<{ concept: ConceptInput; brief: BriefInput; options?: Partial<z.input<typeof CadOptionsSchema>> }, string> = {
+  name: "export_dxf",
+  description: "Export a concept to a fabrication-ready DXF (R12, mm, layered: WALLS/FURNITURE/DIMENSIONS/ANNOTATIONS/SHELL).",
+  inputSchema: z.object({ concept: DesignConceptSchema, brief: DesignBriefSchema, options: CadOptionsSchema.partial().optional() }),
+  run: ({ concept, brief, options }) => exportDxf(concept as DesignConcept, brief as DesignBrief, options),
+};
+
+const importDxfTool: AgentTool<{ dxf: string }, ReturnType<typeof importDxf>> = {
+  name: "import_dxf",
+  description: "Parse an uploaded DXF file into normalised geometry (metres) for round-trip editing.",
+  inputSchema: z.object({ dxf: z.string().min(1) }),
+  run: ({ dxf }) => importDxf(dxf),
+};
+
+const exportGltfTool: AgentTool<{ sceneSpec?: any }, ReturnType<typeof exportGltf>> = {
+  name: "export_gltf",
+  description: "Serialise a 3D scene spec to glTF 2.0 (for client preview / AR / CNC).",
+  inputSchema: z.object({ sceneSpec: z.any() }),
+  run: ({ sceneSpec }) => exportGltf(sceneSpec as SceneSpec),
+};
+
 const TOOLS: Record<string, AgentTool<any, any>> = {
   generate_concepts: generateConceptsTool,
   validate_design: validateDesignTool,
   estimate_bom: estimateBomTool,
   revise_design: reviseDesignTool,
+  export_dxf: exportDxfTool,
+  import_dxf: importDxfTool,
+  export_gltf: exportGltfTool,
 };
 
 export function getTool(name: string) {
