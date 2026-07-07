@@ -1,0 +1,5 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+export function CompliancePanel({ violations }) {
+    const errors = violations.filter((v) => v.severity === "error").length;
+    return (_jsxs("div", { style: { background: "#0F172A", borderRadius: 10, padding: 14, border: "1px solid #334155" }, children: [_jsx("h3", { style: { margin: "0 0 8px", color: "#CBD5E1" }, children: "4 \u00B7 Compliance & venue rules" }), errors === 0 ? (_jsx("div", { style: { color: "#4ADE80", fontSize: 13 }, children: "\u2713 No blocking violations" })) : (_jsxs("div", { style: { color: "#F87171", fontSize: 13 }, children: ["\u2717 ", errors, " blocking violation(s)"] })), _jsx("ul", { style: { margin: "8px 0 0", paddingLeft: 18, fontSize: 13, color: "#CBD5E1" }, children: violations.map((v, i) => (_jsxs("li", { style: { color: v.severity === "error" ? "#F87171" : v.severity === "warning" ? "#FBBF24" : "#94A3B8" }, children: [_jsx("b", { children: v.rule }), ": ", v.message, v.fixHint && _jsxs("span", { style: { color: "#64748B" }, children: [" \u2014 ", v.fixHint] })] }, i))) })] }));
+}

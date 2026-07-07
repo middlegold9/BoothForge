@@ -83,10 +83,19 @@ fabricator (AutoCAD / 中望 / 浩辰 / QCAD) instead of an SVG.
 - **`importDxf`** — parse an uploaded DXF (e.g. a venue shell) into normalised geometry
   (metres) for round-trip editing. Hand-rolled, bounded parser (no `eval`, entity cap).
 - **`exportGltf`** — serialise the 3D scene to **glTF 2.0** for client preview / AR / CNC.
+- **`writeDwg`** — convert the DXF into a **binary DWG R12 (AC1009)** buffer (pure
+  typed-array construction, no native deps) so the file opens directly in
+  AutoCAD / BricsCAD / 中望 / 浩辰. Returns a `Uint8Array`; the agent tool returns base64.
+- **`autoDimension`** — given imported DXF geometry, automatically compute dimension
+  annotations: per-polyline width/depth plus the shell diagonal, all in millimetres.
+- **`applyConstraints`** — parametric constraint editing of a concept layout:
+  `align-left`, `align-front`, `equal-spacing`, `lock-size`, `centre`, `min-gap`.
+  Deterministic and pure, so designers can drive real relationships between zones.
 - **Manufacturing Pack** — bundles DXF + BOM + dimensioned notes in one download.
 
-Agent tools added: `export_dxf`, `import_dxf`, `export_gltf`. REST: `/api/dxf`,
-`/api/import`, `/api/glb`, `/api/pack`.
+Agent tools added: `export_dxf`, `import_dxf`, `export_gltf`, `export_dwg`,
+`auto_dimension`, `apply_constraints`. REST: `/api/dxf`, `/api/dwg`, `/api/import`,
+`/api/glb`, `/api/pack`, `/api/auto-dimension`, `/api/constraints`.
 
 ```bash
 # From the UI: click "Download DXF" / "Manufacturing Pack" / "Import DXF".

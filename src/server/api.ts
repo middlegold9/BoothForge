@@ -4,8 +4,9 @@ import path from "path";
 import fs from "fs";
 import { orchestrate } from "../agent/orchestrator.js";
 import { listTools } from "../agent/tools.js";
-import { exportDxf, importDxf, exportGltf, buildManufacturingNotes } from "../core/cad.js";
-import { DEFAULT_VENUE_RULES, type ProductRef } from "../core/types.js";
+import { exportDxf, importDxf, exportGltf, writeDwg, autoDimension, applyConstraints, buildManufacturingNotes } from "../core/cad.js";
+import { z } from "zod";
+import { DEFAULT_VENUE_RULES, type ProductRef, ConstraintSchema, DesignConceptSchema } from "../core/types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHARE_FILE = path.join(__dirname, "..", "..", "boothforge-share-data.json");
@@ -126,6 +127,55 @@ app.post("/api/pack", async (req, res) => {
     });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/dwg  { text, refs?, conceptId?, options? } -> binary DWG download
+app.post("/api/dwg", async (req, res) => {
+  try {
+    const { text, refs, conceptId, options } = req.body as {
+      text: string;
+      refs?: ProductRef[];
+      conceptId?: string;
+      options?: Record<string, unknown>;
+    };
+    if (!text) return res.status(400).json({ error: "text is required" });
+    const r = await orchestrate({ text, refs, conceptId });
+    const dxf = exportDxf(r.selected, r.brief, options);
+    const dwg = writeDwg(dxf);
+    res.setHeader("Content-Type", "application/acad");
+    res.setHeader("Content-Disposition", 'attachment; filename="boothforge.dwg"');
+    res.send(Buffer.from(dwg));
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/auto-dimension  { dxf } -> AutoDimensioned json
+app.post("/api/auto-dimension", async (req, res) => {
+  try {
+    const { dxf } = req.body as { dxf: string };
+    if (!dxf) return res.status(400).json({ error: "dxf is required" });
+    if (dxf.length > 5_000_000) return res.status(413).json({ error: "DXF too large" });
+    res.json(autoDimension(importDxf(dxf)));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+// POST /api/constraints  { concept, constraints } -> revised DesignConcept
+app.post("/api/constraints", async (req, res) => {
+  try {
+    const { concept, constraints } = req.body as {
+      concept: unknown;
+      constraints: unknown[];
+    };
+    if (!concept) return res.status(400).json({ error: "concept is required" });
+    const c = DesignConceptSchema.parse(concept);
+    const cons = z.array(ConstraintSchema).parse(constraints ?? []);
+    res.json(applyConstraints(c, cons));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
   }
 });
 

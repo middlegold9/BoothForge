@@ -66,4 +66,50 @@ describe("CAD API (designer delivery)", () => {
     expect(pack.bom.totalUsd).toBeGreaterThan(0);
     expect(pack.notes).toContain("Manufacturing Pack");
   });
+
+  it("POST /api/dwg returns a binary AC1009 DWG", async () => {
+    const res = await fetch(`${BASE}/api/dwg`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: TEXT }),
+    });
+    expect(res.status).toBe(200);
+    const buf = Buffer.from(await res.arrayBuffer());
+    expect(buf.slice(0, 6).toString("latin1")).toBe("AC1009");
+  });
+
+  it("POST /api/auto-dimension produces dimensions for an imported DXF", async () => {
+    const dxfRes = await fetch(`${BASE}/api/dxf`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: TEXT }),
+    });
+    const dxf = await dxfRes.text();
+    const dimRes = await fetch(`${BASE}/api/auto-dimension`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dxf }),
+    });
+    const dim = await dimRes.json();
+    expect(dim.count).toBeGreaterThan(0);
+    expect(Array.isArray(dim.dimensions)).toBe(true);
+  });
+
+  it("POST /api/constraints applies align-left to a concept", async () => {
+    const design = await fetch(`${BASE}/api/design`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: TEXT }),
+    });
+    const r = await design.json();
+    const conRes = await fetch(`${BASE}/api/constraints`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ concept: r.selected, constraints: [{ type: "align-left", value: [] }] }),
+    });
+    const out = await conRes.json();
+    expect(out.error).toBeUndefined();
+    const xs = out.layout.map((c: any) => c.x);
+    expect(new Set(xs).size).toBe(1);
+  });
 });

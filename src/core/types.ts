@@ -113,6 +113,38 @@ export const ImportedCadSchema = z.object({
 });
 export type ImportedCad = z.infer<typeof ImportedCadSchema>;
 
+/** A single automatic dimension annotation produced for imported geometry. */
+export const AutoDimensionSchema = z.object({
+  layer: z.string(),
+  kind: z.enum(["width", "depth", "diagonal"]),
+  x1: z.number(),
+  y1: z.number(),
+  x2: z.number(),
+  y2: z.number(),
+  lengthMm: z.number().nonnegative(),
+  label: z.string(),
+});
+export type AutoDimension = z.infer<typeof AutoDimensionSchema>;
+
+/** Result of auto-dimensioning an imported CAD shell. */
+export const AutoDimensionedSchema = z.object({
+  dimensions: z.array(AutoDimensionSchema),
+  bbox: z.object({ w: z.number().positive(), d: z.number().positive() }),
+  count: z.number().int().nonnegative(),
+});
+export type AutoDimensioned = z.infer<typeof AutoDimensionedSchema>;
+
+/** A parametric constraint applied to edit/relayout a concept. */
+export const ConstraintSchema = z.object({
+  type: z.enum(["align-left", "align-front", "equal-spacing", "lock-size", "centre", "min-gap"]),
+  // optional target cell id(s); empty = applies to all
+  targets: z.array(z.string()).default([]),
+  // numeric parameter (mm). Meaning depends on `type`:
+  //  lock-size -> [w,h] via value[0],[1]; min-gap -> gap; equal-spacing/centre -> offset
+  value: z.array(z.number()).default([]),
+});
+export type Constraint = z.infer<typeof ConstraintSchema>;
+
 /** glTF 2.0 serialisable scene (subset we emit). */
 export const GltfSchema = z.object({
   asset: z.object({ version: z.string(), generator: z.string() }),

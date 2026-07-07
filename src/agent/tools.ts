@@ -2,10 +2,10 @@ import { z } from "zod";
 import { generateConcepts } from "../core/generate.js";
 import { validateDesign } from "../core/validate.js";
 import { estimateBOM } from "../core/bom.js";
-import { exportDxf, importDxf, exportGltf } from "../core/cad.js";
+import { exportDxf, importDxf, exportGltf, writeDwg, autoDimension, applyConstraints } from "../core/cad.js";
 import type { SceneSpec } from "../core/geometry.js";
-import { DEFAULT_VENUE_RULES, DesignBriefSchema, DesignConceptSchema, VenueRulesSchema, CadOptionsSchema } from "../core/types.js";
-import type { DesignBrief, DesignConcept, Violation, Bom, VenueRules } from "../core/types.js";
+import { DEFAULT_VENUE_RULES, DesignBriefSchema, DesignConceptSchema, VenueRulesSchema, CadOptionsSchema, ConstraintSchema } from "../core/types.js";
+import type { DesignBrief, DesignConcept, Violation, Bom, VenueRules, AutoDimensioned, Constraint } from "../core/types.js";
 
 type BriefInput = z.input<typeof DesignBriefSchema>;
 type ConceptInput = z.input<typeof DesignConceptSchema>;
@@ -74,6 +74,31 @@ const exportGltfTool: AgentTool<{ sceneSpec?: any }, ReturnType<typeof exportGlt
   run: ({ sceneSpec }) => exportGltf(sceneSpec as SceneSpec),
 };
 
+const writeDwgTool: AgentTool<{ concept: ConceptInput; brief: BriefInput; options?: Partial<z.input<typeof CadOptionsSchema>> }, string> = {
+  name: "export_dwg",
+  description: "Export a concept to a binary DWG R12 (AC1009) file — opens in AutoCAD/BricsCAD/中望/浩辰. Returns base64.",
+  inputSchema: z.object({ concept: DesignConceptSchema, brief: DesignBriefSchema, options: CadOptionsSchema.partial().optional() }),
+  run: ({ concept, brief, options }) => {
+    const dxf = exportDxf(concept as DesignConcept, brief as DesignBrief, options);
+    const buf = writeDwg(dxf);
+    return Buffer.from(buf).toString("base64");
+  },
+};
+
+const autoDimensionTool: AgentTool<{ dxf: string }, AutoDimensioned> = {
+  name: "auto_dimension",
+  description: "Automatically compute dimension annotations for imported DXF geometry (per-polyline W/D + shell diagonal).",
+  inputSchema: z.object({ dxf: z.string().min(1) }),
+  run: ({ dxf }) => autoDimension(importDxf(dxf)),
+};
+
+const applyConstraintsTool: AgentTool<{ concept: ConceptInput; constraints: z.input<typeof ConstraintSchema>[] }, DesignConcept> = {
+  name: "apply_constraints",
+  description: "Apply parametric constraints to a concept layout (align-left/align-front/equal-spacing/lock-size/centre/min-gap).",
+  inputSchema: z.object({ concept: DesignConceptSchema, constraints: z.array(ConstraintSchema) }),
+  run: ({ concept, constraints }) => applyConstraints(concept as DesignConcept, constraints as Constraint[]),
+};
+
 const TOOLS: Record<string, AgentTool<any, any>> = {
   generate_concepts: generateConceptsTool,
   validate_design: validateDesignTool,
@@ -82,6 +107,9 @@ const TOOLS: Record<string, AgentTool<any, any>> = {
   export_dxf: exportDxfTool,
   import_dxf: importDxfTool,
   export_gltf: exportGltfTool,
+  export_dwg: writeDwgTool,
+  auto_dimension: autoDimensionTool,
+  apply_constraints: applyConstraintsTool,
 };
 
 export function getTool(name: string) {
